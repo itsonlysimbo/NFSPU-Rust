@@ -48,6 +48,10 @@ pub const GARAGE: RoomLook = RoomLook {
 /// numbers were not read).
 pub const DEALER: RoomLook = RoomLook { model: "dealer2a", ..GARAGE };
 
+/// The prize-car room (`ID_VICTORY`, model `victory`), where a won bonus race shows its car.
+/// Staged like the garage until measured (**guess**).
+pub const VICTORY: RoomLook = RoomLook { model: "victory", ..GARAGE };
+
 /// The track room (`FETrackSelect3DRoom`): the room model `track` seen from outside the near wall
 /// at the start of the fly-in (`offset` is its start; the camera ends at [`TRACK_END`]). The room
 /// does not spin by itself: it turns a quarter each time the track changes (`menu_location.rs`).
@@ -83,6 +87,7 @@ pub fn room_for(id: &str) -> Option<RoomLook> {
     match id.trim().to_ascii_uppercase().as_str() {
         "ID_GARAGE" => Some(GARAGE),
         "ID_DEALER" => Some(DEALER),
+        "ID_VICTORY" => Some(VICTORY),
         "ID_TRACK" => Some(TRACK),
         _ => None,
     }
@@ -430,5 +435,6 @@ mod tests {
         assert_eq!(clr_sections("[section1]\na=1\n[section2]\n[Section5]\n[section4]\n"), vec![1, 2, 5, 4]);
         assert_eq!(room_for("id_garage"), Some(GARAGE));
         assert_eq!(room_for("ID_NONE"), None);
+        assert_eq!(room_for("ID_VICTORY").map(|r| r.model), Some("victory"));
     }
 }

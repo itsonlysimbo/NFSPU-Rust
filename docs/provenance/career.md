@@ -1390,3 +1390,8 @@ for last place do not cover the fees). Whether retail lets a player stall the sa
 the starter car cannot win the 1950 money in one tournament (11,400 car vs 9,000 from the 356 Challenge, so a replay
 or a used-car purchase is needed first), and the 935 Trophy/GT1 bonus races need a 450,000/750,000 purchase only to
 enter (the run buys them; retail may hand the car over).
+
+### VictoryRoom (prize-car screen) (2026-11-02, `claude/victory-room`)
+
+`VictoryRoom.lay`: room `ID_VICTORY` (model `victory`, drawn like the garage: **guess** for the staging numbers), header "Congratulations" (19203), three buttons: practice run (19200, `TESTDRIVE`), info (19201, destination `victorymessage`) and decline (19202, `DECLINE`), the car logo and the 3D car (`PrizeCars.Car`). Ours: a won bonus race (1st place) adds the prize car and opens this page over the tournament screen with that car as the chosen one; practice run drives it on the first free track; info opens the offer message; decline removes the car again (**guess** for the effect; never the last car; the car is found by its id, so a reorder of the garage cannot drop the wrong one).
+Seen on screen (2026-12-10): `NFSPU_MENU=tournament NFSPU_CAREER=1 NFSPU_CAREER_DO=ERA NFSPU_MENU_CAPTURE=1 NFSPU_MENU_CAPTURE_SECS=3` (with `NFSPU_SETTINGS_DIR` set to a scratch folder) wins the 1950 era and opens the page (`logs/menu_VictoryRoom.png`): the victory room model, the white 550 Spyder (car 168) on the turntable, the Spyder logo, the three buttons and the header. **Not tested:** decline, practice run and info clicked in the window; room staging numbers against retail footage.

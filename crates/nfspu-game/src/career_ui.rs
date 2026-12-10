@@ -190,6 +190,7 @@ impl ShopUi {
             if let Some(ci) = car_at(owned.id) {
                 let car = &cars[ci];
                 v.watch.insert("OwnedCars.Car".into(), car.name.clone());
+                v.watch.insert("PrizeCars.Car".into(), car.name.clone());
                 v.watch.insert("OwnedCars.Car(CURRENTVALUE)".into(), money(c.value_of(owned_index, &shop)));
                 v.watch.insert("OwnedCars.Car(PURCHASEPRICE)".into(), money(owned.bought_for));
                 // The repair screens: per-part damage and cost, overall damage and the quick-fix total.
@@ -211,7 +212,7 @@ impl ShopUi {
                 let at = paints.iter().position(|p| p.section == owned.paint).unwrap_or(0);
                 let swatch = |rgb: [u8; 3]| Row::Item { lead: None, text: String::new(), swatch: Some(rgb), divider: false };
                 v.choices.insert("OwnedCar.ExtColour".into(), Choice { rows: paints.iter().map(|p| swatch(p.body)).collect(), selected: at, closed: String::new(), closed_swatch: paints.get(at).map(|p| p.body) });
-                if ["garage", "paintshop", "parts"].iter().any(|p| page.eq_ignore_ascii_case(p)) {
+                if ["garage", "paintshop", "parts", "victoryroom"].iter().any(|p| page.eq_ignore_ascii_case(p)) {
                     v.showcase = Some((ci, owned.paint));
                     v.showcase_tweak = owned.tweak;
                 }
