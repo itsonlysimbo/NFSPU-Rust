@@ -124,8 +124,10 @@ struct CareerMode {
     page: String,
     /// A race just finished the era: the era-change message opens when the menu comes back.
     era_message: bool,
-    /// A bonus race was won: the prize-car screen (`VictoryRoom`) comes up next.
-    victory_room: bool,
+    /// A bonus race was won: the prize-car screen (`VictoryRoom`) comes up next for this car id.
+    victory_room: Option<u16>,
+    /// The prize car the open `VictoryRoom` shows (what DECLINE gives back).
+    prize_shown: Option<u16>,
 }
 
 impl CareerMode {
@@ -134,7 +136,7 @@ impl CareerMode {
         let tracks = std::fs::read(game_dir.join("FEData").join("Data").join("nfs5.trk")).map(|b| nfspu_game::catalog::parse_tracks(&b)).unwrap_or_default();
         career::assign_routes(&mut data, &tracks);
         let forced_place = std::env::var("NFSPU_CAREER_PLACE").ok().and_then(|v| v.trim().parse().ok());
-        CareerMode { on: false, data, career: None, dir: career::Career::dir(), pending: None, forced_place, ui: nfspu_game::career_ui::ShopUi::load(game_dir), page: String::new(), era_message: false, victory_room: false, fee_paid: 0 }
+        CareerMode { on: false, data, career: None, dir: career::Career::dir(), pending: None, forced_place, ui: nfspu_game::career_ui::ShopUi::load(game_dir), page: String::new(), era_message: false, victory_room: None, prize_shown: None, fee_paid: 0 }
     }
 }
 
@@ -417,14 +419,15 @@ impl FrontEnd {
 
     /// Opens the prize-car screen over the tournament screen (it replaces the page, as a won bonus
     /// race ends there; DECLINE or BACK returns).
-    fn open_victory_room(&mut self) {
+    fn open_victory_room(&mut self, prize: u16) {
         self.note_page("victoryroom");
         let Some(next) = self.load("VictoryRoom") else { return };
+        self.career.prize_shown = Some(prize);
         let snapshot = (self.page.clone(), self.popup.clone());
         self.history.push(snapshot);
         self.page = next;
         self.popup = None;
-        crate::log_line("career: prize car screen opened");
+        crate::log_line(&format!("career: prize car screen opened (car {prize})"));
     }
 
     /// Opens the era-change message (`VictoryMessage`) over the current page.
@@ -469,7 +472,7 @@ impl FrontEnd {
             crate::log_line(&format!("career: bonus race won, prize car {id} is in the garage"));
             if let Some(at) = c.cars.iter().position(|o| o.id == id) {
                 c.chosen_car = at;
-                self.career.victory_room = true;
+                self.career.victory_room = Some(id);
             }
         }
         if payout.bonus_open || payout.new_year.is_some() {
@@ -1194,9 +1197,11 @@ fn front_end(game_dir: PathBuf, start: &str) -> Option<FrontEnd> {
                             if p.bonus_open {
                                 st.career.era_message = true;
                             }
-                            if let Some(at) = p.prize_car.and_then(|id| c.cars.iter().position(|o| o.id == id)) {
-                                c.chosen_car = at;
-                                st.career.victory_room = true;
+                            if let Some(id) = p.prize_car {
+                                if let Some(at) = c.cars.iter().position(|o| o.id == id) {
+                                    c.chosen_car = at;
+                                    st.career.victory_room = Some(id);
+                                }
                             }
                         }
                     }
@@ -1218,8 +1223,8 @@ fn front_end(game_dir: PathBuf, start: &str) -> Option<FrontEnd> {
         if std::mem::take(&mut state.career.era_message) {
             state.open_era_message();
         }
-        if std::mem::take(&mut state.career.victory_room) {
-            state.open_victory_room();
+        if let Some(prize) = state.career.victory_room.take() {
+            state.open_victory_room(prize);
         }
     }
     state.reload();
@@ -1295,8 +1300,8 @@ fn enter_menu(
     if std::mem::take(&mut state.career.era_message) {
         state.open_era_message();
     }
-    if std::mem::take(&mut state.career.victory_room) {
-        state.open_victory_room();
+    if let Some(prize) = state.career.victory_room.take() {
+        state.open_victory_room(prize);
     }
     state.stack();
     // The screens come on as on any screen change (retail's menus start in their "coming on"
@@ -1805,18 +1810,15 @@ fn click(
                     }
                     state.sync_quick();
                 }
-                // The player popup's "continue": keep the highlighted player (already applied when
-                // the row was clicked; nothing is written to the install) and close the popup. At
-                // start-up the popup opens straight over the main menu with no history to go back to.
                 // The prize-car screen's "decline": the car is not kept (**guess**: retail's effect was
                 // not seen), and the screen goes back to the tournament list.
                 "DECLINE" if state.career.on && state.page.name.eq_ignore_ascii_case("victoryroom") => {
-                    if let Some(c) = state.career.career.as_mut() {
-                        if c.cars.len() > 1 {
-                            let at = c.chosen_car.min(c.cars.len() - 1);
-                            let gone = c.cars.remove(at);
+                    let prize = state.career.prize_shown.take();
+                    if let (Some(c), Some(id)) = (state.career.career.as_mut(), prize) {
+                        if let Some(at) = c.cars.iter().rposition(|o| o.id == id).filter(|_| c.cars.len() > 1) {
+                            c.cars.remove(at);
                             c.chosen_car = 0;
-                            crate::log_line(&format!("career: prize car {} declined", gone.id));
+                            crate::log_line(&format!("career: prize car {id} declined"));
                         }
                     }
                     state.save_career();
@@ -1828,6 +1830,9 @@ fn click(
                         state.reload();
                     }
                 }
+                // The player popup's "continue": keep the highlighted player (already applied when
+                // the row was clicked; nothing is written to the install) and close the popup. At
+                // start-up the popup opens straight over the main menu with no history to go back to.
                 "SETNAMETHENBACK" => {
                     crate::log_line(&format!("menu: continue as player {:?}", state.profiles.selected.and_then(|i| state.profiles.names.get(i))));
                     if let Some((page, popup)) = state.history.pop() {
