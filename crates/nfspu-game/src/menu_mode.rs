@@ -124,6 +124,8 @@ struct CareerMode {
     page: String,
     /// A race just finished the era: the era-change message opens when the menu comes back.
     era_message: bool,
+    /// A bonus race was won: the prize-car screen (`VictoryRoom`) comes up next.
+    victory_room: bool,
 }
 
 impl CareerMode {
@@ -132,7 +134,7 @@ impl CareerMode {
         let tracks = std::fs::read(game_dir.join("FEData").join("Data").join("nfs5.trk")).map(|b| nfspu_game::catalog::parse_tracks(&b)).unwrap_or_default();
         career::assign_routes(&mut data, &tracks);
         let forced_place = std::env::var("NFSPU_CAREER_PLACE").ok().and_then(|v| v.trim().parse().ok());
-        CareerMode { on: false, data, career: None, dir: career::Career::dir(), pending: None, forced_place, ui: nfspu_game::career_ui::ShopUi::load(game_dir), page: String::new(), era_message: false, fee_paid: 0 }
+        CareerMode { on: false, data, career: None, dir: career::Career::dir(), pending: None, forced_place, ui: nfspu_game::career_ui::ShopUi::load(game_dir), page: String::new(), era_message: false, victory_room: false, fee_paid: 0 }
     }
 }
 
@@ -413,6 +415,18 @@ impl FrontEnd {
         Some(setup)
     }
 
+    /// Opens the prize-car screen over the tournament screen (it replaces the page, as a won bonus
+    /// race ends there; DECLINE or BACK returns).
+    fn open_victory_room(&mut self) {
+        self.note_page("victoryroom");
+        let Some(next) = self.load("VictoryRoom") else { return };
+        let snapshot = (self.page.clone(), self.popup.clone());
+        self.history.push(snapshot);
+        self.page = next;
+        self.popup = None;
+        crate::log_line("career: prize car screen opened");
+    }
+
     /// Opens the era-change message (`VictoryMessage`) over the current page.
     fn open_era_message(&mut self) {
         self.sync_quick();
@@ -453,6 +467,10 @@ impl FrontEnd {
         }
         if let Some(id) = payout.prize_car {
             crate::log_line(&format!("career: bonus race won, prize car {id} is in the garage"));
+            if let Some(at) = c.cars.iter().position(|o| o.id == id) {
+                c.chosen_car = at;
+                self.career.victory_room = true;
+            }
         }
         if payout.bonus_open || payout.new_year.is_some() {
             c.chosen_tournament = 0;
@@ -1173,6 +1191,13 @@ fn front_end(game_dir: PathBuf, start: &str) -> Option<FrontEnd> {
                                 crate::log_line(&format!("career: era advance to {y} (cash {})", career::money(c.cash)));
                                 st.career.era_message = true;
                             }
+                            if p.bonus_open {
+                                st.career.era_message = true;
+                            }
+                            if let Some(at) = p.prize_car.and_then(|id| c.cars.iter().position(|o| o.id == id)) {
+                                c.chosen_car = at;
+                                st.career.victory_room = true;
+                            }
                         }
                     }
                     continue;
@@ -1192,6 +1217,9 @@ fn front_end(game_dir: PathBuf, start: &str) -> Option<FrontEnd> {
         state.reload();
         if std::mem::take(&mut state.career.era_message) {
             state.open_era_message();
+        }
+        if std::mem::take(&mut state.career.victory_room) {
+            state.open_victory_room();
         }
     }
     state.reload();
@@ -1266,6 +1294,9 @@ fn enter_menu(
     // The era just ended: the era-change message comes up over the tournament screen.
     if std::mem::take(&mut state.career.era_message) {
         state.open_era_message();
+    }
+    if std::mem::take(&mut state.career.victory_room) {
+        state.open_victory_room();
     }
     state.stack();
     // The screens come on as on any screen change (retail's menus start in their "coming on"
@@ -1777,6 +1808,26 @@ fn click(
                 // The player popup's "continue": keep the highlighted player (already applied when
                 // the row was clicked; nothing is written to the install) and close the popup. At
                 // start-up the popup opens straight over the main menu with no history to go back to.
+                // The prize-car screen's "decline": the car is not kept (**guess**: retail's effect was
+                // not seen), and the screen goes back to the tournament list.
+                "DECLINE" if state.career.on && state.page.name.eq_ignore_ascii_case("victoryroom") => {
+                    if let Some(c) = state.career.career.as_mut() {
+                        if c.cars.len() > 1 {
+                            let at = c.chosen_car.min(c.cars.len() - 1);
+                            let gone = c.cars.remove(at);
+                            c.chosen_car = 0;
+                            crate::log_line(&format!("career: prize car {} declined", gone.id));
+                        }
+                    }
+                    state.save_career();
+                    if let Some((page, popup)) = state.history.pop() {
+                        state.page = page;
+                        state.popup = popup;
+                        let name = state.popup.as_ref().unwrap_or(&state.page).name.clone();
+                        state.note_page(&name);
+                        state.reload();
+                    }
+                }
                 "SETNAMETHENBACK" => {
                     crate::log_line(&format!("menu: continue as player {:?}", state.profiles.selected.and_then(|i| state.profiles.names.get(i))));
                     if let Some((page, popup)) = state.history.pop() {
@@ -1834,11 +1885,11 @@ fn click(
                 "TESTDRIVECARSETUP" | "TESTDRIVENEW" | "TESTDRIVEUSED" | "TESTDRIVE" if state.career.on => {
                     let page = state.popup.as_ref().unwrap_or(&state.page).name.clone();
                     // The used-car lot's own button also opens the location popup (its destination).
-                    if name == "TESTDRIVE" && !page.eq_ignore_ascii_case("prerace") {
+                    if name == "TESTDRIVE" && !["prerace", "victoryroom"].iter().any(|p| page.eq_ignore_ascii_case(p)) {
                         return;
                     }
                     // A practice run from the pre-race screen goes to the next race's track.
-                    if name == "TESTDRIVE" {
+                    if name == "TESTDRIVE" && page.eq_ignore_ascii_case("prerace") {
                         if let Some(first) = state.career.career.as_ref().and_then(|c| {
                             let open = c.open_tournaments(&state.career.data);
                             let t = open.get(c.chosen_tournament.min(open.len().saturating_sub(1)))?;

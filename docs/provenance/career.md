@@ -1377,3 +1377,7 @@ Festring 2108: "Completing the Golden Era gives you the opportunity to win a 197
   show it too (`993/1`, a "7"). Digits are black; size and place are as the tile gives them.
 - Entry: retail's prompt (string "Please enter decal number", an exe-built dialog, no `.lay`) has no counterpart here; on the paint
   shop page the digit keys type the number (last two digits kept) and Delete clears it. The `CHANGEDECAL` button still steps it.
+
+### VictoryRoom (prize-car screen) (2026-11-02, `claude/victory-room`)
+
+`VictoryRoom.lay`: room `ID_VICTORY` (model `victory`, drawn like the garage: **guess** for the staging numbers), header "Congratulations" (19203), three buttons: practice run (19200, `TESTDRIVE`), info (19201, destination `victorymessage`) and decline (19202, `DECLINE`), the car logo and the 3D car (`PrizeCars.Car`). Ours: a won bonus race (1st place) adds the prize car and opens this page over the tournament screen with that car as the chosen one; practice run drives it on the first free track; info opens the offer message; decline removes the car again (**guess** for the effect; never the last car). Not tested in the game window.
